@@ -1,26 +1,28 @@
 # DocuSense - Local Document Q&A and Policy Retrieval Pipeline
 
-A local Retrieval-Augmented Generation (RAG) retrieval pipeline built in Python, FastAPI, FAISS, and Sentence-Transformers.
+A local Retrieval-Augmented Generation (RAG) retrieval backend built with Python, FastAPI, FAISS, and Sentence-Transformers. It extracts text from PDF files on disk, splits it into overlapping chunks with page metadata, indexes normalized embeddings locally, and serves grounded context with a similarity cutoff so out-of-scope queries do not trigger guesses.
 
-## Features
-- Recursive character chunking (550 chars, 100 char overlap) preserving paragraph, line, and sentence boundaries.
-- Cosine-similarity search via local FAISS (`IndexFlatIP` on normalized embeddings).
-- Similarity threshold cutoff (`0.35`) to prevent unsupported answers on out-of-scope queries.
-- Source filename and page-number citations returned with every retrieved chunk.
+## Architecture & Flowcharts
 
-## Quick Start
-1. Create a virtual environment and install dependencies:
-   ```powershell
-   python -m venv .venv
-   .venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
-2. Put your PDF files in a `docs/` folder.
-3. Build the local FAISS index:
-   ```powershell
-   python ingest.py
-   ```
-4. Run the FastAPI server:
-   ```powershell
-   uvicorn app:app --reload
-   ```
+### End-to-End System Flowchart
+
+```mermaid
+flowchart TD
+    A[PDF Files in docs/] --> B[ingest.py - pypdf Reader]
+    B --> C[Recursive Splitter - 550 chars, 100 overlap]
+    C --> D[Records: source, page, text]
+    D --> E[SentenceTransformer: all-MiniLM-L6-v2]
+    E --> F[L2-Normalized Embeddings]
+    F --> G[FAISS IndexFlatIP]
+    G --> H[(index.faiss)]
+    D --> I[(metadata.json)]
+
+    J[Client POST /query] --> K[app.py - FastAPI]
+    K --> L[Embed Query - Normalized]
+    L --> M[FAISS Top-K Search]
+    H -.-> M
+    I -.-> N[Metadata Lookup]
+    M --> O{score >= 0.35?}
+    O -- No --> P[Fallback: Not found in the indexed documents.]
+    O -- Yes --> N
+    N --> Q[Formatted Context + Citations JSON]
